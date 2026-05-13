@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ChitChat</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+</head>
+<body>
+
+<!-- ================= AUTH SCREEN ================= -->
+<div id="auth-screen" class="auth-screen">
+    <div class="auth-box">
+        <h1 class="logo">ChitChat 💬</h1>
+        <input type="text" id="username" placeholder="اسم المستخدم">
+        <input type="password" id="password" placeholder="كلمة المرور">
+        <input type="text" id="bio" placeholder="البايو (وصف عنك)" style="display:none;">
+
+        <div class="pattern-title">ارسم النمط السري</div>
+        <div class="pattern-wrapper">
+            <canvas id="pattern-canvas" width="260" height="260"></canvas>
+        </div>
+
+        <div class="auth-buttons">
+            <button id="btn-login" class="btn-green">تسجيل الدخول</button>
+            <button id="btn-register" class="btn-dark">إنشاء حساب جديد</button>
+            <button id="btn-back-login" class="btn-gray" style="display:none;">رجوع</button>
+            <button id="btn-clear-pattern" class="btn-gray">مسح النمط</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= APP SCREEN ================= -->
+<div id="app-screen" class="app-screen" style="display:none;">
+
+    <!-- Sidebar -->
+    <div id="sidebar" class="sidebar">
+        <div class="sidebar-header">
+            <div id="my-name" class="my-name"></div>
+            <button id="btn-notify" class="notify-btn">🔔</button>
+            <button id="btn-logout" class="logout-btn">خروج</button>
+            <div class="clear"></div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button id="tab-friends" class="tab active" data-tab="friends">👥 أصدقاء</button>
+            <button id="tab-search" class="tab" data-tab="search">🔍 بحث</button>
+            <button id="tab-requests" class="tab" data-tab="requests">📩 طلبات</button>
+            <button id="tab-groups" class="tab" data-tab="groups">👥 قروبات</button>
+        </div>
+
+        <!-- Friends Panel -->
+        <div id="panel-friends" class="panel">
+            <div id="friends-list" class="list"></div>
+        </div>
+
+        <!-- Search Panel -->
+        <div id="panel-search" class="panel" style="display:none;">
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="ابحث عن مستخدم...">
+            </div>
+            <div id="search-list" class="list"></div>
+        </div>
+
+        <!-- Requests Panel -->
+        <div id="panel-requests" class="panel" style="display:none;">
+            <div id="requests-list" class="list"></div>
+        </div>
+
+        <!-- Groups Panel -->
+        <div id="panel-groups" class="panel" style="display:none;">
+            <button id="btn-create-group" class="btn-green" style="width:95%;margin:5px auto;display:block;">➕ إنشاء قروب جديد</button>
+            <div id="groups-list" class="list"></div>
+        </div>
+    </div>
+
+    <!-- Chat Area -->
+    <div id="chat-area" class="chat-area">
+        <div class="chat-header">
+            <button id="btn-back-sidebar" class="btn-back-mobile">➔ رجوع</button>
+            <div class="chat-title-box">
+                <div id="active-title" class="active-title">👈 اختر صديقاً أو قروباً</div>
+                <div id="active-bio" class="active-bio"></div>
+            </div>
+            <button id="btn-add-to-group" class="smallbtn" style="display:none;float:left;margin-top:5px;">➕ إضافة عضو</button>
+            <div class="clear"></div>
+        </div>
+
+        <div id="messages-box" class="messages-box">
+            <div class="empty-chat">المحادثة فارغة حالياً...</div>
+        </div>
+
+        <div id="emoji-bar" class="emoji-bar">
+            <span class="emoji-item">😊</span>
+            <span class="emoji-item">😂</span>
+            <span class="emoji-item">❤️</span>
+            <span class="emoji-item">🔥</span>
+            <span class="emoji-item">👍</span>
+            <span class="emoji-item">😍</span>
+            <span class="emoji-item">😢</span>
+            <span class="emoji-item">🎉</span>
+        </div>
+
+        <div class="input-bar">
+            <input type="text" id="msg-input" placeholder="اكتب رسالة...">
+            <button id="btn-send" class="send-btn">إرسال</button>
+        </div>
+    </div>
+
+    <div class="clear"></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+    "name": "ChitChat Messenger",
+    "short_name": "ChitChat",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0b141a",
+    "theme_color": "#00a884",
+    "orientation": "portrait-primary",
+    "icons": [
+        {
+            "src": "https://cdn-icons-png.flaticon.com/512/134/134914.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}
