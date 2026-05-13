@@ -1,4 +1,14 @@
-var socket = io();
+// ================= SERVER URL CONFIG =================
+// When on GitHub Pages, connect to Render server
+// When on localhost, connect locally
+var SERVER_URL = "";
+if (window.location.hostname.indexOf("github.io") !== -1 ||
+    window.location.hostname.indexOf("github") !== -1) {
+    // *** CHANGE THIS after deploying server to Render ***
+    SERVER_URL = "https://chitchat-pro.onrender.com";
+}
+
+var socket = io(SERVER_URL || undefined);
 var currentUser = null;
 var activeTarget = null;
 var isGroupChat = false;
@@ -11,7 +21,7 @@ var socketReady = false;
 // ================= AJAX HELPERS =================
 function ajaxPost(url, data, callback) {
     var xhr = new XMLHttpRequest();
-    xhr.open("POST", url, true);
+    xhr.open("POST", SERVER_URL + url, true);
     xhr.setRequestHeader("Content-Type", "application/json;charset=UTF-8");
     var token = localStorage.getItem("chitchat_token");
     if (token) xhr.setRequestHeader("Authorization", token);
@@ -26,7 +36,7 @@ function ajaxPost(url, data, callback) {
 
 function ajaxGet(url, callback) {
     var xhr = new XMLHttpRequest();
-    xhr.open("GET", url, true);
+    xhr.open("GET", SERVER_URL + url, true);
     var token = localStorage.getItem("chitchat_token");
     if (token) xhr.setRequestHeader("Authorization", token);
     xhr.onreadystatechange = function() {
@@ -197,38 +207,22 @@ function enablePushNotifications() {
         alert("متصفحك لا يدعم الإشعارات الخلفية");
         return;
     }
-
     Notification.requestPermission().then(function(permission) {
-        if (permission !== "granted") {
-            alert("تم رفض الإشعارات");
-            return;
-        }
+        if (permission !== "granted") { alert("تم رفض الإشعارات"); return; }
 
         navigator.serviceWorker.register("/sw.js").then(function(reg) {
-            // Get VAPID public key from server
-            var xhr = new XMLHttpRequest();
-            xhr.open("GET", "/api/vapidPublicKey", true);
-            xhr.onload = function() {
-                var vapidKey = xhr.responseText;
-                if (!vapidKey) { alert("مفاتيح الإشعارات غير متوفرة"); return; }
-
-                var convertedKey = urlBase64ToUint8Array(vapidKey);
+            ajaxGet("/api/vapidPublicKey", function(vapidKey) {
+                if (!vapidKey || typeof vapidKey !== "string") { alert("مفاتيح الإشعارات غير متوفرة"); return; }
 
                 reg.pushManager.subscribe({
                     userVisibleOnly: true,
-                    applicationServerKey: convertedKey
+                    applicationServerKey: urlBase64ToUint8Array(vapidKey)
                 }).then(function(subscription) {
-                    // Send subscription to server
-                    ajaxPost("/api/subscribe", {
-                        subscription: subscription
-                    }, function(res) {
-                        if (res.success) {
-                            alert("🔔 تم تفعيل الإشعارات بنجاح!\nستصلك التنبيهات حتى لو أغلقت المتصفح.");
-                        }
+                    ajaxPost("/api/subscribe", { subscription: subscription }, function(res) {
+                        if (res.success) alert("🔔 تم تفعيل الإشعارات بنجاح!");
                     });
                 });
-            };
-            xhr.send();
+            });
         });
     });
 }
@@ -239,9 +233,7 @@ function urlBase64ToUint8Array(base64String) {
     var rawData = atob(base64);
     var outputArray = new Uint8Array(rawData.length);
     var i;
-    for (i = 0; i < rawData.length; i++) {
-        outputArray[i] = rawData.charCodeAt(i);
-    }
+    for (i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
     return outputArray;
 }
 
@@ -250,57 +242,46 @@ function startApp() {
     document.getElementById("auth-screen").style.display = "none";
     document.getElementById("app-screen").style.display = "block";
     document.getElementById("my-name").innerHTML = currentUser.username;
-
     socket.emit("join", currentUser.id);
-
     if (!socketReady) { setupSocketEvents(); socketReady = true; }
-
     switchTab("friends");
     loadAllUsers();
 }
 
 function setupSocketEvents() {
-    // Private message
     socket.on("privateMessage", function(data) {
         if (!currentUser) return;
         if (activeTarget && !isGroupChat && (
             (data.senderId === activeTarget.id && data.receiverId === currentUser.id) ||
             (data.senderId === currentUser.id && data.receiverId === activeTarget.id)
-        )) {
-            appendMsg(data.senderName, data.text, data.senderId === currentUser.id);
-        }
+        )) { appendMsg(data.senderName, data.text, data.senderId === currentUser.id); }
         if (data.receiverId === currentUser.id && data.senderId !== currentUser.id) {
-            unreadCount++;
-            document.title = "(" + unreadCount + ") ChitChat";
+            unreadCount++; document.title = "(" + unreadCount + ") ChitChat";
             showPopup("💬 " + data.senderName + ": " + data.text);
         }
     });
 
-    // Group message
     socket.on("groupMessage", function(data) {
         if (!currentUser) return;
         if (activeTarget && isGroupChat && data.groupId === activeTarget.id) {
             appendMsg(data.senderName, data.text, data.senderId === currentUser.id);
         }
         if (data.senderId !== currentUser.id) {
-            unreadCount++;
-            document.title = "(" + unreadCount + ") ChitChat";
+            unreadCount++; document.title = "(" + unreadCount + ") ChitChat";
             showPopup("👥 " + data.senderName + ": " + data.text);
         }
     });
 
     socket.on("newFriendRequest", function(data) {
         if (currentUser && data.receiverId === currentUser.id) {
-            showPopup("📩 لديك طلب صداقة جديد");
-            loadRequests();
+            showPopup("📩 لديك طلب صداقة جديد"); loadRequests();
         }
     });
 
     socket.on("friendAccepted", function(data) {
         if (!currentUser) return;
         if (data.user1 === currentUser.id || data.user2 === currentUser.id) {
-            showPopup("✅ تمت إضافة صديق جديد");
-            loadFriends();
+            showPopup("✅ تمت إضافة صديق جديد"); loadFriends();
         }
     });
 }
@@ -327,7 +308,6 @@ function switchTab(tab) {
     for (i = 0; i < tabs.length; i++) tabs[i].className = "tab";
     var activeTab = document.getElementById("tab-" + tab);
     if (activeTab) activeTab.className = "tab active";
-
     if (tab === "friends") loadFriends();
     if (tab === "search") loadAllUsers();
     if (tab === "requests") loadRequests();
@@ -338,24 +318,16 @@ function switchTab(tab) {
 function loadFriends() {
     if (!currentUser) return;
     ajaxGet("/api/friends/" + currentUser.id, function(friends) {
-        var list = document.getElementById("friends-list");
-        list.innerHTML = "";
+        var list = document.getElementById("friends-list"); list.innerHTML = "";
         if (!friends || friends.length === 0) { list.innerHTML = "<div class='row'>لا يوجد أصدقاء بعد</div>"; return; }
         var i;
         for (i = 0; i < friends.length; i++) {
-            var f = friends[i];
-            var div = document.createElement("div");
+            var f = friends[i], div = document.createElement("div");
             div.className = "item";
-            div.setAttribute("data-id", f.id);
-            div.setAttribute("data-username", f.username);
-            div.setAttribute("data-bio", f.bio || "");
+            div.setAttribute("data-id", f.id); div.setAttribute("data-username", f.username); div.setAttribute("data-bio", f.bio || "");
             div.innerHTML = "<b>" + f.username + "</b><div class='bio-text'>" + (f.bio || "") + "</div>";
             div.onclick = function() {
-                openPrivateChat({
-                    id: this.getAttribute("data-id"),
-                    username: this.getAttribute("data-username"),
-                    bio: this.getAttribute("data-bio")
-                });
+                openPrivateChat({ id: this.getAttribute("data-id"), username: this.getAttribute("data-username"), bio: this.getAttribute("data-bio") });
             };
             list.appendChild(div);
         }
@@ -371,16 +343,14 @@ function loadAllUsers() {
 function searchUsers() {
     var input = document.getElementById("search-input");
     var q = input ? input.value.toLowerCase() : "";
-    var list = document.getElementById("search-list");
-    list.innerHTML = "";
+    var list = document.getElementById("search-list"); list.innerHTML = "";
     if (!cachedUsers || cachedUsers.length === 0) { list.innerHTML = "<div class='row'>لا يوجد مستخدمون</div>"; return; }
     var i;
     for (i = 0; i < cachedUsers.length; i++) {
         var u = cachedUsers[i];
         if (u.id === currentUser.id) continue;
         if (u.username.toLowerCase().indexOf(q) !== -1) {
-            var row = document.createElement("div");
-            row.className = "row";
+            var row = document.createElement("div"); row.className = "row";
             row.innerHTML = "<b>" + u.username + "</b><div class='bio-text'>" + (u.bio || "") + "</div><button class='smallbtn'>إضافة صديق</button>";
             (function(uid, btn) { btn.onclick = function() { sendFriendRequest(uid); }; })(u.id, row.getElementsByTagName("button")[0]);
             list.appendChild(row);
@@ -390,8 +360,7 @@ function searchUsers() {
 
 function sendFriendRequest(receiverId) {
     ajaxPost("/api/friend-request", { receiverId: receiverId }, function(res) {
-        if (res.success) alert("تم إرسال الطلب ✅");
-        else alert(res.error || "فشل");
+        if (res.success) alert("تم إرسال الطلب ✅"); else alert(res.error || "فشل");
     });
 }
 
@@ -399,14 +368,11 @@ function sendFriendRequest(receiverId) {
 function loadRequests() {
     if (!currentUser) return;
     ajaxGet("/api/friend-requests/" + currentUser.id, function(requests) {
-        var list = document.getElementById("requests-list");
-        list.innerHTML = "";
+        var list = document.getElementById("requests-list"); list.innerHTML = "";
         if (!requests || requests.length === 0) { list.innerHTML = "<div class='row'>لا توجد طلبات</div>"; return; }
         var i;
         for (i = 0; i < requests.length; i++) {
-            var r = requests[i];
-            var row = document.createElement("div");
-            row.className = "row";
+            var r = requests[i], row = document.createElement("div"); row.className = "row";
             row.innerHTML = "<b>" + r.username + "</b><div class='bio-text'>" + (r.bio || "") + "</div><button class='smallbtn'>قبول</button> <button class='red-btn'>رفض</button>";
             (function(reqId, ba, br) {
                 ba.onclick = function() { ajaxPost("/api/friend-accept", { requestId: reqId }, function() { loadRequests(); loadFriends(); }); };
@@ -421,26 +387,16 @@ function loadRequests() {
 function loadGroups() {
     if (!currentUser) return;
     ajaxGet("/api/groups", function(groups) {
-        var list = document.getElementById("groups-list");
-        list.innerHTML = "";
+        var list = document.getElementById("groups-list"); list.innerHTML = "";
         if (!groups || groups.length === 0) { list.innerHTML = "<div class='row'>لا توجد قروبات</div>"; return; }
         var i;
         for (i = 0; i < groups.length; i++) {
-            var g = groups[i];
-            var div = document.createElement("div");
-            div.className = "item";
-            div.setAttribute("data-id", g.id);
-            div.setAttribute("data-name", g.name);
-            div.setAttribute("data-admin", g.admin_id);
-            div.setAttribute("data-count", g.member_count || 0);
+            var g = groups[i], div = document.createElement("div"); div.className = "item";
+            div.setAttribute("data-id", g.id); div.setAttribute("data-name", g.name);
+            div.setAttribute("data-admin", g.admin_id); div.setAttribute("data-count", g.member_count || 0);
             div.innerHTML = "<span class='group-badge'>قروب</span><b>" + g.name + "</b><div class='bio-text'>" + (g.member_count || 0) + " عضو</div>";
             div.onclick = function() {
-                openGroupChat({
-                    id: this.getAttribute("data-id"),
-                    name: this.getAttribute("data-name"),
-                    admin_id: this.getAttribute("data-admin"),
-                    member_count: this.getAttribute("data-count")
-                });
+                openGroupChat({ id: this.getAttribute("data-id"), name: this.getAttribute("data-name"), admin_id: this.getAttribute("data-admin"), member_count: this.getAttribute("data-count") });
             };
             list.appendChild(div);
         }
@@ -451,8 +407,7 @@ function createGroup() {
     var name = prompt("اسم القروب الجديد:");
     if (!name) return;
     ajaxPost("/api/groups/create", { name: name }, function(res) {
-        if (res.success) { alert("تم إنشاء القروب ✅"); loadGroups(); }
-        else alert(res.error || "فشل");
+        if (res.success) { alert("تم إنشاء القروب ✅"); loadGroups(); } else alert(res.error || "فشل");
     });
 }
 
@@ -460,98 +415,60 @@ function addMemberToGroup() {
     if (!activeTarget || !isGroupChat) return;
     var memberName = prompt("اكتب اسم الصديق لإضافته:");
     if (!memberName) return;
-
-    // Find user ID from cached users
-    var userId = null;
-    var i;
+    var userId = null, i;
     for (i = 0; i < cachedUsers.length; i++) {
-        if (cachedUsers[i].username === memberName) {
-            userId = cachedUsers[i].id;
-            break;
-        }
+        if (cachedUsers[i].username === memberName) { userId = cachedUsers[i].id; break; }
     }
     if (!userId) { alert("المستخدم غير موجود"); return; }
-
     ajaxPost("/api/groups/add-member", { groupId: activeTarget.id, userId: userId }, function(res) {
-        if (res.success) alert("تمت الإضافة ✅");
-        else alert(res.error || "فشل");
+        if (res.success) alert("تمت الإضافة ✅"); else alert(res.error || "فشل");
     });
 }
 
 // ================= CHAT =================
 function openPrivateChat(target) {
-    activeTarget = target;
-    isGroupChat = false;
+    activeTarget = target; isGroupChat = false;
     document.getElementById("active-title").innerHTML = target.username;
     document.getElementById("active-bio").innerHTML = target.bio || "";
     document.getElementById("btn-add-to-group").style.display = "none";
     document.getElementById("messages-box").innerHTML = "";
-
-    if (window.innerWidth <= 767) {
-        document.getElementById("sidebar").style.display = "none";
-        document.getElementById("chat-area").style.display = "flex";
-    }
+    if (window.innerWidth <= 767) { document.getElementById("sidebar").style.display = "none"; document.getElementById("chat-area").style.display = "flex"; }
 
     ajaxGet("/api/messages/" + currentUser.id + "/" + target.id, function(messages) {
-        if (!messages || messages.length === 0) {
-            document.getElementById("messages-box").innerHTML = "<div class='empty-chat'>لا توجد رسائل بعد</div>";
-            return;
-        }
+        if (!messages || messages.length === 0) { document.getElementById("messages-box").innerHTML = "<div class='empty-chat'>لا توجد رسائل بعد</div>"; return; }
         var i;
         for (i = 0; i < messages.length; i++) {
-            var msg = messages[i];
-            var isMe = msg.sender_id === currentUser.id;
+            var msg = messages[i], isMe = msg.sender_id === currentUser.id;
             appendMsg(isMe ? currentUser.username : target.username, msg.text, isMe);
         }
     });
 }
 
 function openGroupChat(group) {
-    activeTarget = group;
-    isGroupChat = true;
+    activeTarget = group; isGroupChat = true;
     document.getElementById("active-title").innerHTML = "👥 " + group.name;
     document.getElementById("active-bio").innerHTML = (group.member_count || 0) + " عضو";
     document.getElementById("btn-add-to-group").style.display = (group.admin_id === currentUser.id) ? "block" : "none";
     document.getElementById("messages-box").innerHTML = "";
-
-    if (window.innerWidth <= 767) {
-        document.getElementById("sidebar").style.display = "none";
-        document.getElementById("chat-area").style.display = "flex";
-    }
+    if (window.innerWidth <= 767) { document.getElementById("sidebar").style.display = "none"; document.getElementById("chat-area").style.display = "flex"; }
 
     ajaxGet("/api/groups/" + group.id + "/messages", function(messages) {
-        if (!messages || messages.length === 0) {
-            document.getElementById("messages-box").innerHTML = "<div class='empty-chat'>لا توجد رسائل بعد</div>";
-            return;
-        }
+        if (!messages || messages.length === 0) { document.getElementById("messages-box").innerHTML = "<div class='empty-chat'>لا توجد رسائل بعد</div>"; return; }
         var i;
         for (i = 0; i < messages.length; i++) {
-            var msg = messages[i];
-            var isMe = msg.sender_id === currentUser.id;
+            var msg = messages[i], isMe = msg.sender_id === currentUser.id;
             appendMsg(msg.sender_name || "مستخدم", msg.text, isMe);
         }
     });
 }
 
 function sendMessage() {
-    var input = document.getElementById("msg-input");
-    var text = input.value;
+    var input = document.getElementById("msg-input"); var text = input.value;
     if (!text || !activeTarget) return;
-
     if (isGroupChat) {
-        socket.emit("groupMessage", {
-            senderId: currentUser.id,
-            senderName: currentUser.username,
-            groupId: activeTarget.id,
-            text: text
-        });
+        socket.emit("groupMessage", { senderId: currentUser.id, senderName: currentUser.username, groupId: activeTarget.id, text: text });
     } else {
-        socket.emit("privateMessage", {
-            senderId: currentUser.id,
-            senderName: currentUser.username,
-            receiverId: activeTarget.id,
-            text: text
-        });
+        socket.emit("privateMessage", { senderId: currentUser.id, senderName: currentUser.username, receiverId: activeTarget.id, text: text });
     }
     input.value = "";
 }
@@ -560,39 +477,24 @@ function appendMsg(sender, text, isMe) {
     var box = document.getElementById("messages-box");
     var empty = box.querySelector(".empty-chat");
     if (empty) box.removeChild(empty);
-
     var div = document.createElement("div");
     div.className = "msg " + (isMe ? "me" : "other");
-
-    if (isGroupChat && !isMe) {
-        div.innerHTML = "<div class='msg-sender'>" + sender + "</div>" + text;
-    } else {
-        div.innerHTML = text;
-    }
-
-    box.appendChild(div);
-    box.scrollTop = box.scrollHeight;
+    if (isGroupChat && !isMe) { div.innerHTML = "<div class='msg-sender'>" + sender + "</div>" + text; }
+    else { div.innerHTML = text; }
+    box.appendChild(div); box.scrollTop = box.scrollHeight;
 }
 
-function addEmoji(char) {
-    document.getElementById("msg-input").value += char;
-}
+function addEmoji(char) { document.getElementById("msg-input").value += char; }
 
 function showSidebarMobile() {
-    if (window.innerWidth <= 767) {
-        document.getElementById("sidebar").style.display = "block";
-        document.getElementById("chat-area").style.display = "none";
-    }
+    if (window.innerWidth <= 767) { document.getElementById("sidebar").style.display = "block"; document.getElementById("chat-area").style.display = "none"; }
 }
 
 // ================= INIT =================
 window.onload = function() {
     initPatternCanvas();
-
     document.getElementById("btn-login").onclick = login;
-    document.getElementById("btn-register").onclick = function() {
-        if (!isRegisterMode) showRegisterMode(); else register();
-    };
+    document.getElementById("btn-register").onclick = function() { if (!isRegisterMode) showRegisterMode(); else register(); };
     document.getElementById("btn-back-login").onclick = showLoginMode;
     document.getElementById("btn-clear-pattern").onclick = clearPattern;
     document.getElementById("btn-logout").onclick = logout;
@@ -602,31 +504,21 @@ window.onload = function() {
     document.getElementById("btn-create-group").onclick = createGroup;
     document.getElementById("btn-add-to-group").onclick = addMemberToGroup;
 
-    // Tab buttons
-    var tabBtns = document.getElementsByClassName("tab");
-    var t;
+    var tabBtns = document.getElementsByClassName("tab"), t;
     for (t = 0; t < tabBtns.length; t++) {
         tabBtns[t].onclick = function() { switchTab(this.getAttribute("data-tab")); };
     }
 
-    // Search
     var si = document.getElementById("search-input");
     if (si) si.onkeyup = searchUsers;
 
-    // Emoji
-    var eis = document.getElementsByClassName("emoji-item");
-    var e;
-    for (e = 0; e < eis.length; e++) {
-        eis[e].onclick = function() { addEmoji(this.innerHTML); };
-    }
+    var eis = document.getElementsByClassName("emoji-item"), e;
+    for (e = 0; e < eis.length; e++) { eis[e].onclick = function() { addEmoji(this.innerHTML); }; }
 
-    // Enter to send
     var mi = document.getElementById("msg-input");
     if (mi) mi.onkeypress = function(ev) { if (ev.keyCode === 13) sendMessage(); };
 
-    // Auto-login
-    var saved = localStorage.getItem("chitchat_user");
-    var token = localStorage.getItem("chitchat_token");
+    var saved = localStorage.getItem("chitchat_user"), token = localStorage.getItem("chitchat_token");
     if (saved && token) {
         try { currentUser = JSON.parse(saved); startApp(); }
         catch (ex) { localStorage.removeItem("chitchat_user"); localStorage.removeItem("chitchat_token"); }

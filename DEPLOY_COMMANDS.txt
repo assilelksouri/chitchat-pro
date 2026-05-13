@@ -1,0 +1,30 @@
+===============================================
+  خطوات النشر - انسخها في CMD واحدة واحدة
+===============================================
+
+--- الخطوة 1: ادخل مجلد المشروع ---
+cd C:\Users\21355\Desktop\ChitChat-Pro
+
+--- الخطوة 2: إعداد Git ---
+git init
+git config user.name "assilelksouri"
+git config user.email "assilxelksouri@gmail.com"
+
+--- الخطوة 3: ارفع الملفات ---
+git add .
+git commit -m "ChitChat Pro v2 - full project"
+git branch -M main
+git remote add origin https://github.com/assilelksouri/chitchat-pro.git
+git push -u origin main
+
+===============================================
+  بعد رفع الملفات:
+  1. ادخل render.com
+  2. سجل بحساب GitHub
+  3. اختر New > Web Service
+  4. اختر repository: chitchat-pro
+  5. Root Directory: server
+  6. Build: npm install
+  7. Start: node server.js
+  8. اضف Environment Variables (الموجودة في .env)
+===============================================
